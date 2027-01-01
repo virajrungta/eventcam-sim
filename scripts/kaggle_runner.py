@@ -73,6 +73,7 @@ def push(slug, main, files, gpu, sources=(), config=None, timeout=None):
     print(text)
     if "error" in text.lower() or "successfully" not in text.lower():
         raise SystemExit("PROBLEM: Kaggle did not accept the job")
+    return int(re.search(r"version (\d+)", text)[1])
 
 
 def source(*names):
@@ -110,9 +111,9 @@ def collect(state, now):
         return
     shutil.rmtree(DOWNLOADS, ignore_errors=True)
     DOWNLOADS.mkdir(parents=True)
-    kaggle("kernels", "output", TRAIN, "-p", str(DOWNLOADS), check=False)
-    checkpoints = ROOT / "data" / "checkpoints"
-    checkpoints.mkdir(parents=True, exist_ok=True)
+    # Model weights stay on Kaggle; state["versions"] says which job holds them.
+    kaggle("kernels", "output", TRAIN, "--file-pattern", r".*\.json$",
+           "-p", str(DOWNLOADS), check=False)
     launched, new = state.get("launched", []), []
     for run in launched:
         found = DOWNLOADS / f"{run}.json"
@@ -120,9 +121,7 @@ def collect(state, now):
             json.loads(found.read_text())
             shutil.copy(found, RESULTS / found.name)
             new.append(run)
-        weights = DOWNLOADS / f"{run}.pt"
-        if weights.exists():
-            shutil.move(weights, checkpoints / weights.name)
+            state.setdefault("versions", {})[run] = state.get("version")
     summary = DOWNLOADS / "summary.json"
     if now == "COMPLETE" and not summary.exists():
         raise SystemExit("PROBLEM: could not download the results; will try again")
@@ -203,10 +202,10 @@ def launch(state, todo):
     config = {"jobs": todo, "epochs": queue["epochs"],
               "real_data": queue["real_data"], "budget_seconds": hours * 3600 - 300,
               "expected_seconds": RUN_SECONDS}
-    push(TRAIN, "kaggle_train_main.py", source("train.py"), gpu=True,
-         sources=sorted({queue["real_data"], *(j["train_data"] for j in todo)}),
-         config=config, timeout=hours * 3600)
-    state.update(collected=False, launched=[name(j) for j in todo])
+    version = push(TRAIN, "kaggle_train_main.py", source("train.py"), gpu=True,
+                   sources=sorted({queue["real_data"], *(j["train_data"] for j in todo)}),
+                   config=config, timeout=hours * 3600)
+    state.update(collected=False, version=version, launched=[name(j) for j in todo])
     save_state(state)
     print("launched:", ", ".join(map(name, todo)))
 

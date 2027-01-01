@@ -42,8 +42,14 @@ def voxelize(events, height, width, bins=BINS, period=None):
 
 
 def clip_and_scale(grid):
-    """Clip at the 1st/99th percentile, then standardize non-zero values."""
-    grid = np.clip(grid, *np.percentile(grid, [1, 99]))
+    """Clip at the 1st/99th percentile, then standardize non-zero values.
+
+    If under 1% of the grid is non-zero, clipping would erase everything, so it
+    is skipped. This happens only in very quiet noise-free clips; no real
+    recording is affected.
+    """
+    clipped = np.clip(grid, *np.percentile(grid, [1, 99]))
+    grid = clipped if clipped.any() else grid
     mask = grid != 0
     if not mask.any():
         return grid

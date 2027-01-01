@@ -83,6 +83,12 @@ def test_still_grey_photo(v2e):
     assert len(leak) == 0 or leak[:, 3].all()
 
 
+def test_quiet_clip_is_not_erased():
+    e = np.array([[i * 1000, 50 + i % 9, 60, i % 2] for i in range(200)])
+    grid = voxel.events_to_input(e, (173, 233), (0, 300000))
+    assert (grid > 0).any() and (grid < 0).any()
+
+
 def test_known_period_and_size_are_used():
     e = np.array([[100000, 3, 3, 1], [200000, 5, 5, 0], [150000, 4, 4, 1]])
     g = voxel.voxelize(e, 9, 12, bins=4, period=(0, 300000))

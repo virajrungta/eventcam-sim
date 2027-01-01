@@ -19,6 +19,7 @@ class Fake:
     def push(self, slug, main, files, **kw):
         self.pushed.append([K.name(j) for j in kw["config"]["jobs"]])
         self.train = "RUNNING"
+        return len(self.pushed)
 
     def kaggle(self, *args, **kw):
         assert args[:2] == ("kernels", "output")

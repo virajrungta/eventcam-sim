@@ -551,6 +551,7 @@ A setting **matters** if its effect is at least 1 point in either direction **an
 | 31 Dec 2026 | The camera movement is measured from 600 real training recordings, not taken from the published table | The real motors speed up, slow down and pause, and recordings are cropped 7 pixels smaller than the photo |
 | 31 Dec 2026 | Clips have 161 frames over 300 ms (533 a second, not 536). The 25 Hz speed limit needs 524 | Keeps the clip length equal to the real recordings |
 | 31 Dec 2026 | Simulated recordings use their known size and the full 300 ms when divided into time slices | A noise-free clip may have no events at its start or edges. Otherwise noise could help just by fixing the clock |
+| 31 Dec 2026 | Extreme values are not clipped when clipping would erase the whole recording | It blanked 18 of the 3,871 noise-free clips, those with very few events. Noise would have hidden this and looked helpful. No real recording in the training or validation sets is affected |
 | 31 Dec 2026 | The 10-category training trial was skipped. We compared 40 photos under all 10 recipes with the matching real recordings instead | Simulation runs on free CPU time, so the full set costs nothing extra |
 
 **Trial result, 40 training photos:**
