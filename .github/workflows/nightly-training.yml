@@ -51,7 +51,7 @@ jobs:
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
         run: |
-          pip install -q kaggle==2.2.5
+          pip install -q kaggle==2.2.5 six  # kaggle needs six but does not install it
           set +e
           python scripts/kaggle_runner.py "$COMMAND" > log.txt 2>&1
           echo "EXIT_CODE=$?" >> "$GITHUB_ENV"
