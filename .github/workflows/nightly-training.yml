@@ -12,7 +12,7 @@ on:
       command:
         description: What to do
         type: choice
-        options: [status, collect, nightly]
+        options: [status, collect, nightly, datasets]
         default: status
 
 permissions:
@@ -25,7 +25,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 330  # "datasets" waits for free Kaggle machines
     env:
       COMMAND: ${{ inputs.command || (github.event.schedule == '7 15 * * *' && 'collect' || 'nightly') }}
     steps:

@@ -8,5 +8,9 @@
     "R0-s3",
     "R0-s4"
   ],
-  "version": 1
+  "version": 1,
+  "datasets": {
+    "virajrungta/eventcam-sim-c0": 2,
+    "virajrungta/eventcam-sim-a1": 2
+  }
 }

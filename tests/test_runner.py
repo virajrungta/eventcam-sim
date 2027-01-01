@@ -103,6 +103,7 @@ def add_sim(tmp):
 def test_simulated_runs_wait_for_data_and_check(fake, tmp_path, monkeypatch, capsys,
                                                 score, sim_status, launches):
     add_sim(tmp_path)
+    K.save_state({**K.load_state(), "datasets": {"a/sim": 2}})
     old = fake.status
     monkeypatch.setattr(K, "status", lambda s: sim_status if s == "a/sim" else old(s))
     K.main()
@@ -114,3 +115,37 @@ def test_simulated_runs_wait_for_data_and_check(fake, tmp_path, monkeypatch, cap
     K.main()
     assert (fake.pushed[1:] == [["C0-s0"]]) == launches
     assert ("PROBLEM" in capsys.readouterr().out) == (score < 0.8)
+
+
+def test_datasets_are_built_once_and_old_ones_ignored(fake, tmp_path, monkeypatch, capsys):
+    add_sim(tmp_path)
+    (tmp_path / "splits").mkdir()
+    for f in ("train.csv", "thresholds.csv"):
+        (tmp_path / "splits" / f).write_text("")
+    # Complete on Kaggle, but not recorded as built by the current code.
+    assert K.ready([{"setup": "C0", "seed": 0, "train_data": "a/sim"}], "a/sim2", {}) == []
+    tries = []
+
+    def push(slug, main, files, **kw):
+        tries.append((slug, kw["config"]))
+        if len(tries) == 1:
+            raise K.Busy
+        return 2
+    monkeypatch.setattr(K, "push", push)
+    monkeypatch.setattr(K.time, "sleep", lambda s: None)
+    monkeypatch.setattr(sys, "argv", ["x", "datasets"])
+    K.main()
+    K.main()
+    assert tries == [("a/sim", {"recipe": "C0"})] * 2
+    assert K.load_state()["datasets"] == {"a/sim": 2}
+
+
+def test_old_dataset_is_not_used(fake, tmp_path, capsys):
+    add_sim(tmp_path)
+    K.main()
+    finish(fake, ["R0-s0", "R0-s1", "R0-s2"])
+    for r in list(fake.outputs):
+        if r != "summary.json":
+            fake.outputs[r] = json.dumps({"valid_accuracy": .86, "seconds": 9})
+    K.main()
+    assert len(fake.pushed) == 1 and "not built yet" in capsys.readouterr().out

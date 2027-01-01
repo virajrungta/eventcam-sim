@@ -1,7 +1,7 @@
 """Drive the Kaggle jobs from this computer.
 
   python3 scripts/kaggle_runner.py prepare   convert the real recordings (once)
-  python3 scripts/kaggle_runner.py simulate C0 [A1 ...]   make simulated data (CPU)
+  python3 scripts/kaggle_runner.py datasets  build missing simulated data (CPU, waits)
   python3 scripts/kaggle_runner.py nightly   collect results, launch what is left
   python3 scripts/kaggle_runner.py collect   collect results only
   python3 scripts/kaggle_runner.py status    show progress
@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -53,6 +54,10 @@ def gpu_hours_left():
     return float(re.search(r"^GPU\s+\S+h\s+([\d.]+)h", text, re.M)[1])
 
 
+class Busy(Exception):
+    """Kaggle has no free machine for this account right now."""
+
+
 def push(slug, main, files, gpu, sources=(), config=None, timeout=None):
     folder = BUILD / slug.split("/")[1]
     shutil.rmtree(folder, ignore_errors=True)
@@ -69,7 +74,9 @@ def push(slug, main, files, gpu, sources=(), config=None, timeout=None):
         args += ["--accelerator", "NvidiaTeslaT4"]
     if timeout:
         args += ["--timeout", str(int(timeout))]
-    _, text = kaggle(*args)
+    _, text = kaggle(*args, check=False)
+    if re.search(r"maximum batch \w+ session count", text, re.I):
+        raise Busy(text)
     print(text)
     if "error" in text.lower() or "successfully" not in text.lower():
         raise SystemExit("PROBLEM: Kaggle did not accept the job")
@@ -153,6 +160,36 @@ def report(state):
     return [j for j in jobs if not done(j) and name(j) not in stuck]
 
 
+def build_datasets(state, hours=5):
+    """Start one CPU job per simulated dataset, waiting for free machines.
+
+    state["datasets"] holds the version of each job. To rebuild a dataset after
+    a code change, delete its entry.
+    """
+    files = source("voxel.py", "prepare_real.py", "prepare_sim.py", "clips.py",
+                   "simulate.py", "v2e_loader.py")
+    files |= {f: (ROOT / "splits" / f).read_text()
+              for f in ("train.csv", "thresholds.csv")}
+    queue, jobs = all_jobs()
+    built, deadline = state.setdefault("datasets", {}), time.time() + hours * 3600
+    todo = {j["train_data"]: j["setup"] for j in jobs
+            if j["train_data"] not in (queue["real_data"], *built)}
+    while todo:
+        slug, recipe = next(iter(todo.items()))
+        try:
+            built[slug] = push(slug, "kaggle_simulate_main.py", files, gpu=False,
+                               config={"recipe": recipe})
+        except Busy:
+            if time.time() > deadline:
+                raise SystemExit(f"PROBLEM: no free machine for {', '.join(todo)}")
+            time.sleep(120)
+            continue
+        save_state(state)
+        del todo[slug]
+        print("building:", slug, flush=True)
+    print(f"{len(built)} simulated datasets are built or building")
+
+
 def real_check():
     """Gate 4: are the real-data scores close enough to the published one?"""
     scores = [json.loads(p.read_text())["valid_accuracy"]
@@ -166,7 +203,7 @@ def real_check():
     return True, note
 
 
-def ready(todo, real_data):
+def ready(todo, real_data, built):
     """Keep the runs that may start now, and say why the others wait."""
     passed, note = real_check()
     data, out, waiting = {}, [], {}
@@ -176,7 +213,8 @@ def ready(todo, real_data):
             waiting.setdefault(note, []).append(name(job))
             continue
         if slug not in data:
-            data[slug] = status(slug)
+            usable = slug == real_data or slug in built
+            data[slug] = status(slug) if usable else "not built yet"
         if data[slug] == "COMPLETE":
             out.append(job)
         else:
@@ -190,7 +228,7 @@ def launch(state, todo):
     if status(PREPARE) != "COMPLETE":
         raise SystemExit("PROBLEM: the real recordings are not prepared yet")
     queue, _ = all_jobs()
-    todo = ready(todo, queue["real_data"])
+    todo = ready(todo, queue["real_data"], state.get("datasets", {}))
     if not todo:
         print("not launched: nothing is ready to run")
         return
@@ -202,9 +240,13 @@ def launch(state, todo):
     config = {"jobs": todo, "epochs": queue["epochs"],
               "real_data": queue["real_data"], "budget_seconds": hours * 3600 - 300,
               "expected_seconds": RUN_SECONDS}
-    version = push(TRAIN, "kaggle_train_main.py", source("train.py"), gpu=True,
-                   sources=sorted({queue["real_data"], *(j["train_data"] for j in todo)}),
-                   config=config, timeout=hours * 3600)
+    try:
+        version = push(TRAIN, "kaggle_train_main.py", source("train.py"), gpu=True,
+                       sources=sorted({queue["real_data"], *(j["train_data"] for j in todo)}),
+                       config=config, timeout=hours * 3600)
+    except Busy:
+        print("not launched: Kaggle has no free GPU machine right now")
+        return
     state.update(collected=False, version=version, launched=[name(j) for j in todo])
     save_state(state)
     print("launched:", ", ".join(map(name, todo)))
@@ -217,15 +259,8 @@ def main():
         files |= {f"{s}.csv": (ROOT / "splits" / f"{s}.csv").read_text()
                   for s in ("train", "valid", "test")}
         return push(PREPARE, "kaggle_prepare_main.py", files, gpu=False)
-    if command == "simulate":
-        files = source("voxel.py", "prepare_real.py", "prepare_sim.py", "clips.py",
-                       "simulate.py", "v2e_loader.py")
-        files |= {f: (ROOT / "splits" / f).read_text()
-                  for f in ("train.csv", "thresholds.csv")}
-        for recipe in sys.argv[2:]:
-            push(f"{USER}/eventcam-sim-{recipe.lower()}", "kaggle_simulate_main.py",
-                 files, gpu=False, config={"recipe": recipe})
-        return
+    if command == "datasets":
+        return build_datasets(load_state())
     state, now = load_state(), status(TRAIN)
     print("Kaggle training job:", now)
     if command in ("nightly", "collect"):
