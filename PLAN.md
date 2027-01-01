@@ -82,11 +82,12 @@ In "Dark", the code sets the cutoff to exactly 10 times the shot-noise rate. The
 
 | Work | What it does | What it leaves open |
 |---|---|---|
-| DA4Event [3] | Adapts the model to real data; compares trigger thresholds | Individual noise settings |
+| Video to Events [8] | Randomizes the overall trigger threshold for our exact task: 3 to 4 points better | The four noise settings |
+| DA4Event [3] | Adapts the model to real data; compares overall trigger thresholds for our exact task (76.8% to 82.3%) | The four noise settings |
 | Stoffregen et al. [4] | Studies thresholds and added noise for video reconstruction and motion | Object recognition |
 | Event Quality Score [5] | Scores overall realism of simulated data | Which setting causes the difference |
 
-**Our contribution:** a controlled test that separates the four settings. An initial search found no study that does this for recognition accuracy. Week 1 includes a proper check.
+**Our contribution:** earlier work isolated the overall trigger threshold for object recognition, and v2e tested bundles of noise settings. We found no study that separates per-pixel threshold mismatch, leak events, shot noise and limited pixel speed, and measures each one's effect on recognizing real recordings. The full check is in [paper/related-work.md](paper/related-work.md).
 
 ---
 
@@ -511,7 +512,7 @@ A setting **matters** if its effect is at least 1 point in either direction **an
 
 | Risk | Likelihood | Early sign | Response |
 |---|---|---|---|
-| Effects are too small to measure | High | Repeats of one setup differ by more than the setups do | Report how large the effects could be. Do not claim a ranking |
+| Effects are too small to measure | High | Repeats of one setup differ by more than the setups do. With five repeats, effects under about 1 point may not be detectable | Report how large the effects could be. Do not claim a ranking |
 | Results apply only to this dataset | High | – | State it as a limit. A second dataset is the natural follow-up |
 | Preprocessing causes the gap, not noise | Medium | Real and simulated inputs differ in scale | One shared function, plus the test in section 6 |
 | Old v2e results do not carry over to the current simulator | Medium | C0 is far from 82.4% | Pin the version. Compare our setups with each other, not with the paper |
@@ -593,3 +594,4 @@ A setting **matters** if its effect is at least 1 point in either direction **an
 5. Chanda et al., "Event Quality Score", CVPR Workshops 2025. <https://arxiv.org/abs/2504.12515>
 6. Orchard et al., "Converting Static Image Datasets to Spiking Neuromorphic Datasets Using Saccades", 2015. <https://arxiv.org/abs/1507.07629>. Data: <https://sites.google.com/site/garrickorchard/datasets/n-caltech101>
 7. Frame sequences for simulation. <https://github.com/uzh-rpg/rpg_vid2e>
+8. Gehrig et al., "Video to Events", CVPR 2020. <https://arxiv.org/abs/1912.03095>
