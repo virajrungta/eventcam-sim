@@ -11,6 +11,14 @@
   "version": 1,
   "datasets": {
     "virajrungta/eventcam-sim-c0": 2,
-    "virajrungta/eventcam-sim-a1": 2
+    "virajrungta/eventcam-sim-a1": 2,
+    "virajrungta/eventcam-sim-a2": 2,
+    "virajrungta/eventcam-sim-a3": 2,
+    "virajrungta/eventcam-sim-a4": 2,
+    "virajrungta/eventcam-sim-f0": 2,
+    "virajrungta/eventcam-sim-d1": 2,
+    "virajrungta/eventcam-sim-d2": 2,
+    "virajrungta/eventcam-sim-d3": 2,
+    "virajrungta/eventcam-sim-d4": 1
   }
 }
