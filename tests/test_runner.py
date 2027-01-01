@@ -14,7 +14,7 @@ class Fake:
         self.train, self.quota, self.pushed, self.outputs = "NEVER_RUN", 30.0, [], {}
 
     def status(self, slug):
-        return "COMPLETE" if slug == K.PREPARE else self.train
+        return "COMPLETE" if slug in (K.PREPARE, "a/b") else self.train
 
     def push(self, slug, main, files, **kw):
         self.pushed.append([K.name(j) for j in kw["config"]["jobs"]])
@@ -89,3 +89,27 @@ def test_failed_download_is_not_a_failed_run(fake):
     finish(fake, ["R0-s0", "R0-s1", "R0-s2"])
     K.main()
     assert K.load_state()["failures"] == {} and len(fake.pushed) == 1
+
+
+def add_sim(tmp):
+    q = json.loads((tmp / "queue.json").read_text())
+    q["jobs"].append({"setup": "C0", "train_data": "a/sim", "seeds": [0]})
+    (tmp / "queue.json").write_text(json.dumps(q))
+
+
+@pytest.mark.parametrize("score,sim_status,launches", [
+    (0.86, "COMPLETE", True), (0.86, "RUNNING", False), (0.70, "COMPLETE", False)])
+def test_simulated_runs_wait_for_data_and_check(fake, tmp_path, monkeypatch, capsys,
+                                                score, sim_status, launches):
+    add_sim(tmp_path)
+    old = fake.status
+    monkeypatch.setattr(K, "status", lambda s: sim_status if s == "a/sim" else old(s))
+    K.main()
+    assert fake.pushed == [["R0-s0", "R0-s1", "R0-s2"]]
+    finish(fake, ["R0-s0", "R0-s1", "R0-s2"])
+    for r in list(fake.outputs):
+        if r != "summary.json":
+            fake.outputs[r] = json.dumps({"valid_accuracy": score, "seconds": 9})
+    K.main()
+    assert (fake.pushed[1:] == [["C0-s0"]]) == launches
+    assert ("PROBLEM" in capsys.readouterr().out) == (score < 0.8)

@@ -543,6 +543,32 @@ A setting **matters** if its effect is at least 1 point in either direction **an
 
 ---
 
+### Changes from plan
+
+| Date | Change | Reason |
+|---|---|---|
+| 31 Dec 2026 | We make our own clips from the Caltech101 photos, instead of using the published frame sequences | The server was still down |
+| 31 Dec 2026 | The camera movement is measured from 600 real training recordings, not taken from the published table | The real motors speed up, slow down and pause, and recordings are cropped 7 pixels smaller than the photo |
+| 31 Dec 2026 | Clips have 161 frames over 300 ms (533 a second, not 536). The 25 Hz speed limit needs 524 | Keeps the clip length equal to the real recordings |
+| 31 Dec 2026 | Simulated recordings use their known size and the full 300 ms when divided into time slices | A noise-free clip may have no events at its start or edges. Otherwise noise could help just by fixing the clock |
+| 31 Dec 2026 | The 10-category training trial was skipped. We compared 40 photos under all 10 recipes with the matching real recordings instead | Simulation runs on free CPU time, so the full set costs nothing extra |
+
+**Trial result, 40 training photos:**
+
+| Data | Median events | Share positive | Similarity to the real recording |
+|---|---|---|---|
+| Real | 90,394 | 0.494 | 1.00 |
+| C0, noise-free | 144,988 | 0.498 | 0.67 |
+| A1, mismatch | 149,177 | 0.497 | 0.67 |
+| A2, leak | 145,043 | 0.509 | 0.67 |
+| A3, shot noise | 169,902 | 0.498 | 0.64 |
+| A4, speed limit | 84,576 | 0.512 | 0.53 |
+| F0, all on | 113,286 | 0.516 | 0.50 |
+
+Similarity is the average correlation between the model inputs. It is a check on the movement and timing, not a prediction of accuracy. Leak barely changes the events in a 0.3-second recording, so its effect on accuracy is likely to be very small.
+
+---
+
 ## 11. Final deliverables
 
 - [ ] A ranking of the four settings with uncertainty, or a clear statement of why they cannot be ranked

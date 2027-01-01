@@ -20,13 +20,16 @@ def read_ncaltech_bin(raw):
     return np.stack([t, b[:, 0], b[:, 1], b[:, 2] >> 7], axis=1)
 
 
-def voxelize(events, height, width, bins=BINS):
-    """Sum +1/-1 events, sharing each one between its two nearest slices."""
+def voxelize(events, height, width, bins=BINS, period=None):
+    """Sum +1/-1 events, sharing each one between its two nearest slices.
+
+    `period` is (start, end) in us; by default, the first and last event.
+    """
     t = events[:, 0].astype(np.float64)
     x, y = events[:, 1].astype(np.int64), events[:, 2].astype(np.int64)
     sign = np.where(events[:, 3] > 0, 1.0, -1.0)
-    span = t[-1] - t[0]
-    ts = (bins - 1) * (t - t[0]) / (span if span > 0 else 1.0)
+    start, end = period if period else (t[0], t[-1])
+    ts = (bins - 1) * (t - start) / (end - start if end > start else 1.0)
     left = np.clip(np.floor(ts).astype(np.int64), 0, bins - 1)
     frac = ts - left
     size = bins * height * width
@@ -64,8 +67,14 @@ def fit_to_frame(grid, height=HEIGHT, width=WIDTH):
     return out[0].numpy()
 
 
-def events_to_input(events):
-    """Full pipeline: events -> float16 array of shape (15, 180, 240)."""
-    height, width = int(events[:, 2].max()) + 1, int(events[:, 1].max()) + 1
-    grid = clip_and_scale(voxelize(events, height, width))
+def events_to_input(events, size=None, period=None):
+    """Full pipeline: events -> float16 array of shape (15, 180, 240).
+
+    Real recordings always have events from the first to the last moment and up
+    to the edges, so their size and period are read from the events. A
+    noise-free simulation may not, so its known size and period are passed in.
+    Otherwise adding noise could help just by fixing the clock.
+    """
+    height, width = size or (int(events[:, 2].max()) + 1, int(events[:, 1].max()) + 1)
+    grid = clip_and_scale(voxelize(events, height, width, period=period))
     return fit_to_frame(grid).astype(np.float16)

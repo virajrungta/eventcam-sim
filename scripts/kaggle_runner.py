@@ -1,12 +1,14 @@
 """Drive the Kaggle jobs from this computer.
 
   python3 scripts/kaggle_runner.py prepare   convert the real recordings (once)
+  python3 scripts/kaggle_runner.py simulate C0 [A1 ...]   make simulated data (CPU)
   python3 scripts/kaggle_runner.py nightly   collect results, launch what is left
   python3 scripts/kaggle_runner.py collect   collect results only
   python3 scripts/kaggle_runner.py status    show progress
 
 `nightly` is safe to run repeatedly: it never launches while a job is active,
-never repeats a finished run, and gives up on a run that failed twice.
+never repeats a finished run, and gives up on a run that failed twice. Runs on
+simulated data wait until that data exists and R0 has passed the PLAN.md check.
 """
 
 import json
@@ -22,6 +24,7 @@ TRAIN, PREPARE = f"{USER}/eventcam-train", f"{USER}/eventcam-prepare-real"
 RESULTS, BUILD = ROOT / "results", ROOT / "build"
 DOWNLOADS, STATE = ROOT / "data" / "kaggle_output", ROOT / "results" / "state.json"
 MAX_HOURS, RESERVE_HOURS, RUN_SECONDS = 8.0, 0.3, 5400
+PUBLISHED_REAL, ALLOWED_GAP = 0.8674, 0.03  # Gate 4 in PLAN.md
 ACTIVE = {"RUNNING", "QUEUED", "NEW_SCRIPT"}
 
 
@@ -151,14 +154,51 @@ def report(state):
     return [j for j in jobs if not done(j) and name(j) not in stuck]
 
 
+def real_check():
+    """Gate 4: are the real-data scores close enough to the published one?"""
+    scores = [json.loads(p.read_text())["valid_accuracy"]
+              for p in sorted(RESULTS.glob("R0-s*.json"))]
+    if not scores:
+        return False, "no real-data run has finished yet"
+    mean = sum(scores) / len(scores)
+    note = f"real-data validation mean {mean:.2%} over {len(scores)} run(s)"
+    if abs(mean - PUBLISHED_REAL) > ALLOWED_GAP:
+        return False, f"PROBLEM: {note} is more than 3 points from 86.74%"
+    return True, note
+
+
+def ready(todo, real_data):
+    """Keep the runs that may start now, and say why the others wait."""
+    passed, note = real_check()
+    data, out, waiting = {}, [], {}
+    for job in todo:
+        slug = job["train_data"]
+        if slug != real_data and not passed:
+            waiting.setdefault(note, []).append(name(job))
+            continue
+        if slug not in data:
+            data[slug] = status(slug)
+        if data[slug] == "COMPLETE":
+            out.append(job)
+        else:
+            waiting.setdefault(f"{slug} is {data[slug]}", []).append(name(job))
+    for reason, names in waiting.items():
+        print(f"waiting: {len(names)} run(s), because {reason}")
+    return out
+
+
 def launch(state, todo):
     if status(PREPARE) != "COMPLETE":
         raise SystemExit("PROBLEM: the real recordings are not prepared yet")
+    queue, _ = all_jobs()
+    todo = ready(todo, queue["real_data"])
+    if not todo:
+        print("not launched: nothing is ready to run")
+        return
     hours = min(MAX_HOURS, gpu_hours_left() - RESERVE_HOURS)
     if hours * 3600 < RUN_SECONDS * 1.15 + 300:
         print("not launched: not enough free GPU hours left this week")
         return
-    queue, _ = all_jobs()
     todo = todo[:2 * int(hours)]  # two GPUs, at most one run an hour on each
     config = {"jobs": todo, "epochs": queue["epochs"],
               "real_data": queue["real_data"], "budget_seconds": hours * 3600 - 300,
@@ -178,6 +218,15 @@ def main():
         files |= {f"{s}.csv": (ROOT / "splits" / f"{s}.csv").read_text()
                   for s in ("train", "valid", "test")}
         return push(PREPARE, "kaggle_prepare_main.py", files, gpu=False)
+    if command == "simulate":
+        files = source("voxel.py", "prepare_real.py", "prepare_sim.py", "clips.py",
+                       "simulate.py", "v2e_loader.py")
+        files |= {f: (ROOT / "splits" / f).read_text()
+                  for f in ("train.csv", "thresholds.csv")}
+        for recipe in sys.argv[2:]:
+            push(f"{USER}/eventcam-sim-{recipe.lower()}", "kaggle_simulate_main.py",
+                 files, gpu=False, config={"recipe": recipe})
+        return
     state, now = load_state(), status(TRAIN)
     print("Kaggle training job:", now)
     if command in ("nightly", "collect"):
