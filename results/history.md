@@ -9,3 +9,4 @@ Times are Pacific.
 | Thu Dec 31, 2026, 9:20 PM | Training started | C0-s0, C0-s1, C0-s2, C0-s3, C0-s4, A1-s0, A3-s0, F0-s0, D1-s0, D2-s0, D3-s0, D4-s0, A1-s1, A3-s1, F0-s1, D1-s1 |
 | Fri Jan 1, 2027, 6:52 AM | Results collected | C0-s0, C0-s1, C0-s2, C0-s3, C0-s4, A1-s0, A3-s0, F0-s0, D1-s0, D2-s0 |
 | Fri Jan 1, 2027, 6:52 AM | Training started | A2-s0, A4-s0, D3-s0, D4-s0, A1-s1, A2-s1, A3-s1, A4-s1, F0-s1, D1-s1, D2-s1, D3-s1, D4-s1, A1-s2, A2-s2, A3-s2 |
+| Fri Jan 1, 2027, 1:40 PM | Results collected | A2-s0, A4-s0, D3-s0, D4-s0, A1-s1, A2-s1, A3-s1, A4-s1, F0-s1, D1-s1 |
