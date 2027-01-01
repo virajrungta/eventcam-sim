@@ -1,0 +1,91 @@
+"""The nightly logic, with Kaggle replaced by a fake."""
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+import kaggle_runner as K  # noqa: E402
+
+
+class Fake:
+    def __init__(self):
+        self.train, self.quota, self.pushed, self.outputs = "NEVER_RUN", 30.0, [], {}
+
+    def status(self, slug):
+        return "COMPLETE" if slug == K.PREPARE else self.train
+
+    def push(self, slug, main, files, **kw):
+        self.pushed.append([K.name(j) for j in kw["config"]["jobs"]])
+        self.train = "RUNNING"
+
+    def kaggle(self, *args, **kw):
+        assert args[:2] == ("kernels", "output")
+        for name, text in self.outputs.items():
+            (Path(args[-1]) / name).write_text(text)
+        return 0, ""
+
+
+@pytest.fixture
+def fake(tmp_path, monkeypatch):
+    f = Fake()
+    (tmp_path / "queue.json").write_text(json.dumps({"epochs": 1, "real_data": "a/b",
+        "jobs": [{"setup": "R0", "train_data": "a/b", "seeds": [0, 1, 2]}]}))
+    for k, v in {"ROOT": tmp_path, "RESULTS": tmp_path / "results",
+                 "STATE": tmp_path / "results/state.json",
+                 "DOWNLOADS": tmp_path / "dl", "status": f.status, "push": f.push,
+                 "kaggle": f.kaggle, "source": lambda *n: {},
+                 "gpu_hours_left": lambda: f.quota}.items():
+        monkeypatch.setattr(K, k, v)
+    monkeypatch.setattr(sys, "argv", ["x", "nightly"])
+    return f
+
+
+def finish(f, good, failed=(), summary=True):
+    f.train = "COMPLETE"
+    f.outputs = {f"{r}.json": json.dumps({"valid_accuracy": .8, "seconds": 9}) for r in good}
+    if summary:
+        f.outputs["summary.json"] = json.dumps({"failed": list(failed)})
+
+
+def test_resumes_and_stops_when_finished(fake):
+    K.main()
+    K.main()  # still running: must not launch again
+    assert fake.pushed == [["R0-s0", "R0-s1", "R0-s2"]]
+    finish(fake, ["R0-s0"])
+    K.main()
+    assert fake.pushed[1] == ["R0-s1", "R0-s2"]
+    finish(fake, ["R0-s1", "R0-s2"])
+    K.main()
+    assert len(fake.pushed) == 2
+
+
+def test_gives_up_after_two_failures(fake, capsys):
+    K.main()
+    for _ in range(2):
+        finish(fake, ["R0-s0", "R0-s2"], ["R0-s1"])
+        K.main()
+    assert fake.pushed == [["R0-s0", "R0-s1", "R0-s2"], ["R0-s1"]]
+    assert "failed twice" in capsys.readouterr().out
+
+
+def test_dead_job_and_low_quota(fake):
+    K.main()
+    finish(fake, [], summary=False)
+    fake.train, fake.quota = "ERROR", 1.0
+    K.main()
+    assert len(fake.pushed) == 1  # too few hours left
+    fake.quota = 30
+    K.main()
+    assert len(fake.pushed) == 2  # retried once hours are back
+
+
+def test_failed_download_is_not_a_failed_run(fake):
+    K.main()
+    finish(fake, [], summary=False)
+    with pytest.raises(SystemExit):
+        K.main()
+    finish(fake, ["R0-s0", "R0-s1", "R0-s2"])
+    K.main()
+    assert K.load_state()["failures"] == {} and len(fake.pushed) == 1
