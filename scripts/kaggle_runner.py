@@ -17,7 +17,9 @@ import shutil
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 USER = "virajrungta"
@@ -98,6 +100,20 @@ def save_state(state):
     STATE.write_text(json.dumps(state, indent=2) + "\n")
 
 
+def log(what, runs):
+    """Add a dated line to results/history.md and return the date and time."""
+    now = datetime.now(ZoneInfo("America/Los_Angeles"))
+    when = f"{now:%a %b} {now.day}, {now:%Y}, {now.hour % 12 or 12}:{now:%M %p}"
+    RESULTS.mkdir(exist_ok=True)
+    path = RESULTS / "history.md"
+    if not path.exists():
+        path.write_text("# Training history\n\nTimes are Pacific.\n\n"
+                        "| Date and time | What happened | Runs |\n|---|---|---|\n")
+    with path.open("a") as f:
+        f.write(f"| {when} | {what} | {', '.join(runs) or 'none'} |\n")
+    return when
+
+
 def all_jobs():
     queue = json.loads((ROOT / "queue.json").read_text())
     return queue, [{"setup": j["setup"], "seed": s, "train_data": j["train_data"]}
@@ -141,6 +157,9 @@ def collect(state, now):
         state["failures"][run] = state["failures"].get(run, 0) + 1
     state["collected"] = True
     save_state(state)
+    log("Results collected", new)
+    if failed:
+        log("Did not finish", failed)
     print("collected:", ", ".join(new) or "nothing new",
           "| failed:", ", ".join(failed) or "none")
 
@@ -248,6 +267,8 @@ def launch(state, todo):
         print("not launched: Kaggle has no free GPU machine right now")
         return
     state.update(collected=False, version=version, launched=[name(j) for j in todo])
+    save_state(state)  # first, so a started job is never forgotten
+    state["launched_at"] = log("Training started", state["launched"])
     save_state(state)
     print("launched:", ", ".join(map(name, todo)))
 
@@ -263,6 +284,8 @@ def main():
         return build_datasets(load_state())
     state, now = load_state(), status(TRAIN)
     print("Kaggle training job:", now)
+    if state.get("launched_at"):
+        print("last training job started:", state["launched_at"], "Pacific")
     if command in ("nightly", "collect"):
         collect(state, now)
     todo = report(state)

@@ -149,3 +149,15 @@ def test_old_dataset_is_not_used(fake, tmp_path, capsys):
             fake.outputs[r] = json.dumps({"valid_accuracy": .86, "seconds": 9})
     K.main()
     assert len(fake.pushed) == 1 and "not built yet" in capsys.readouterr().out
+
+
+def test_history_has_dates(fake, tmp_path):
+    K.main()
+    finish(fake, ["R0-s0"], ["R0-s1"])
+    K.main()
+    rows = (tmp_path / "results/history.md").read_text().splitlines()[6:]
+    assert [r.split(" | ")[1] for r in rows] == [
+        "Training started", "Results collected", "Did not finish", "Training started"]
+    when = K.load_state()["launched_at"]
+    assert rows[-1].startswith(f"| {when} |")
+    assert K.re.fullmatch(r"\w{3} \w{3} \d+, \d{4}, \d+:\d\d [AP]M", when)

@@ -1,0 +1,54 @@
+# Starts "Nightly training" with the date and time in its title. GitHub cannot
+# put a clock time in the title of a scheduled run, so this small job does it.
+# It waits for the check and fails if the check fails, so GitHub's failure
+# emails still reach the person who set the schedule.
+name: Timer
+
+run-name: Timer (${{ github.event.schedule && 'automatic' || 'by hand' }})
+
+on:
+  schedule:  # UTC. Pacific winter time: 10:07 PM, 1:07 AM (backup), 7:07 AM
+    - cron: "7 6 * * *"
+    - cron: "7 9 * * *"
+    - cron: "7 15 * * *"  # collects results only
+  workflow_dispatch:
+    inputs:
+      command:
+        description: What to do
+        type: choice
+        options: [status, collect, nightly, datasets]
+        default: status
+
+permissions:
+  actions: write  # to start the other workflow
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      COMMAND: ${{ inputs.command || (github.event.schedule == '7 15 * * *' && 'collect' || 'nightly') }}
+    steps:
+      - name: Start the check and wait for it
+        run: |
+          case "$COMMAND" in
+            nightly)  what="Collect and train" ;;
+            collect)  what="Collect results" ;;
+            datasets) what="Build datasets" ;;
+            *)        what="Status check" ;;
+          esac
+          title="$what: $(TZ=America/Los_Angeles date '+%a %b %-d, %Y, %-I:%M %p') Pacific"
+          gh workflow run nightly-training.yml --ref main -f command="$COMMAND" -f title="$title"
+          for i in $(seq 12); do
+            sleep 5
+            id=$(gh run list --workflow nightly-training.yml --limit 10 --json databaseId,displayTitle \
+                 | jq -r --arg t "$title" 'first(.[] | select(.displayTitle == $t) | .databaseId) // empty')
+            [ -n "$id" ] && break
+          done
+          [ -n "$id" ] || { echo "::error::The check did not start"; exit 1; }
+          echo "$title: https://github.com/$GH_REPO/actions/runs/$id" | tee -a "$GITHUB_STEP_SUMMARY"
+          gh run watch "$id" --interval 30 --exit-status > /dev/null && exit 0
+          echo "::error::$title did not succeed: https://github.com/$GH_REPO/actions/runs/$id"
+          exit 1

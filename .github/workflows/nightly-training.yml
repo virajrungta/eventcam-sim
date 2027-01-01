@@ -1,12 +1,11 @@
 # Collects finished Kaggle training runs and starts the next ones.
 # The training itself runs on Kaggle, so this job only takes a few minutes.
+# timer.yml starts it on schedule and supplies the title with the date and time.
 name: Nightly training
 
+run-name: ${{ inputs.title || format('{0}, started by hand, no. {1}', inputs.command, github.run_number) }}
+
 on:
-  schedule:  # UTC. Pacific winter time: 10:07 PM, 1:07 AM (backup), 7:07 AM
-    - cron: "7 6 * * *"
-    - cron: "7 9 * * *"
-    - cron: "7 15 * * *"  # collects results only
   workflow_dispatch:
     inputs:
       command:
@@ -14,6 +13,9 @@ on:
         type: choice
         options: [status, collect, nightly, datasets]
         default: status
+      title:
+        description: Title for the run list (optional)
+        type: string
 
 permissions:
   contents: write  # to save results in this repo
@@ -27,7 +29,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 330  # "datasets" waits for free Kaggle machines
     env:
-      COMMAND: ${{ inputs.command || (github.event.schedule == '7 15 * * *' && 'collect' || 'nightly') }}
+      COMMAND: ${{ inputs.command }}
+      TITLE: ${{ inputs.title }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -56,7 +59,7 @@ jobs:
           python scripts/kaggle_runner.py "$COMMAND" > log.txt 2>&1
           echo "EXIT_CODE=$?" >> "$GITHUB_ENV"
           cat log.txt
-          { echo '```'; cat log.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### ${TITLE:-$COMMAND}"; echo '```'; cat log.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Save results, even if there was a problem
         if: steps.ready.outputs.go
         run: |
@@ -64,7 +67,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add results
           git diff --cached --quiet && exit 0
-          git commit -qm "Update training results"
+          git commit -qm "Update training results" -m "${TITLE:-$COMMAND}"
           for i in 1 2 3; do git pull -q --rebase origin main && git push -q && exit 0; sleep 5; done
           exit 1
       - name: Report problems
