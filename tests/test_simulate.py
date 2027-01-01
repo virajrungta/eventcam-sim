@@ -89,6 +89,15 @@ def test_quiet_clip_is_not_erased():
     assert (grid > 0).any() and (grid < 0).any()
 
 
+def test_one_sided_clip_is_not_erased():
+    # Clipping removes the rarer direction and leaves one repeated value.
+    grid = np.zeros((15, 100, 100))
+    grid.flat[:2000], grid.flat[2000:3000] = 0.0125, -1.0
+    grid.flat[:100] = 0.5
+    out = voxel.clip_and_scale(grid)
+    assert (out > 0).any() and (out < 0).any()
+
+
 def test_known_period_and_size_are_used():
     e = np.array([[100000, 3, 3, 1], [200000, 5, 5, 0], [150000, 4, 4, 1]])
     g = voxel.voxelize(e, 9, 12, bins=4, period=(0, 300000))

@@ -109,6 +109,8 @@ def main(recipe_id, splits_dir, out_dir, work_dir, limit=None, workers=4):
     # Written last: this file existing means the dataset is complete.
     (out_dir / "prepare.json").write_text(json.dumps(info))
     print({k: v for k, v in info.items() if k != "events"}, flush=True)
+    if bad:  # fail the job, so that nothing trains on this dataset
+        raise RuntimeError(f"{len(bad)} blank or invalid recordings: {bad[:5]}")
 
 
 if __name__ == "__main__":

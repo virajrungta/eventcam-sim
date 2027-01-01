@@ -239,7 +239,8 @@ def ready(todo, real_data, built):
         else:
             waiting.setdefault(f"{slug} is {data[slug]}", []).append(name(job))
     for reason, names in waiting.items():
-        print(f"waiting: {len(names)} run(s), because {reason}")
+        mark = "PROBLEM, " if reason.endswith(" ERROR") else ""
+        print(f"{mark}waiting: {len(names)} run(s), because {reason}")
     return out
 
 
