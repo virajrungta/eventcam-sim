@@ -1,5 +1,5 @@
 {
-  "collected": false,
+  "collected": true,
   "failures": {},
   "launched": [
     "R0-s0",
@@ -21,5 +21,12 @@
     "virajrungta/eventcam-sim-d3": 2,
     "virajrungta/eventcam-sim-d4": 1
   },
-  "launched_at": "Thu Dec 31, 2026, 4:21 PM"
+  "launched_at": "Thu Dec 31, 2026, 4:21 PM",
+  "versions": {
+    "R0-s0": 1,
+    "R0-s1": 1,
+    "R0-s2": 1,
+    "R0-s3": 1,
+    "R0-s4": 1
+  }
 }
