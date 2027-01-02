@@ -1,25 +1,25 @@
 {
-  "collected": true,
+  "collected": false,
   "failures": {},
   "launched": [
-    "A2-s0",
-    "A4-s0",
-    "D3-s0",
-    "D4-s0",
-    "A1-s1",
-    "A2-s1",
-    "A3-s1",
-    "A4-s1",
-    "F0-s1",
-    "D1-s1",
     "D2-s1",
     "D3-s1",
     "D4-s1",
     "A1-s2",
     "A2-s2",
-    "A3-s2"
+    "A3-s2",
+    "A4-s2",
+    "F0-s2",
+    "D1-s2",
+    "D2-s2",
+    "D3-s2",
+    "D4-s2",
+    "A1-s3",
+    "A2-s3",
+    "A3-s3",
+    "A4-s3"
   ],
-  "version": 3,
+  "version": 4,
   "datasets": {
     "virajrungta/eventcam-sim-c0": 2,
     "virajrungta/eventcam-sim-a1": 2,
@@ -32,7 +32,7 @@
     "virajrungta/eventcam-sim-a2": 3,
     "virajrungta/eventcam-sim-a4": 3
   },
-  "launched_at": "Fri Jan 1, 2027, 6:52 AM",
+  "launched_at": "Fri Jan 1, 2027, 10:10 PM",
   "versions": {
     "R0-s0": 1,
     "R0-s1": 1,
